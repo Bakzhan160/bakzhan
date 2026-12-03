@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Калькулятор</title>
+<style>
+  :root {
+    --bg: #f2f2f0;
+    --display: #ffffff;
+    --text: #1c1c1e;
+    --muted: #7a7a80;
+    --key: #ffffff;
+    --key-active: #dcdcd8;
+    --op: #e4e9f5;
+    --op-text: #2547b8;
+    --accent: #2547b8;
+    --accent-text: #ffffff;
+    --fn: #e9e9e6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416;
+      --display: #1e1e21;
+      --text: #f2f2f3;
+      --muted: #8e8e95;
+      --key: #26262a;
+      --key-active: #38383d;
+      --op: #1f2a4d;
+      --op-text: #9db4ff;
+      --accent: #5b7cff;
+      --accent-text: #ffffff;
+      --fn: #1d1d20;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: env(safe-area-inset-top) 12px calc(12px + env(safe-area-inset-bottom));
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .calc {
+    width: 100%;
+    max-width: 420px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 12px;
+  }
+  .screen {
+    flex: 1 1 28%;
+    min-height: 110px;
+    background: var(--display);
+    border-radius: 20px;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: flex-end;
+    overflow: hidden;
+  }
+  .expr {
+    font-size: 1.1rem;
+    color: var(--muted);
+    min-height: 1.4em;
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .value {
+    font-size: 3.2rem;
+    font-weight: 500;
+    line-height: 1.1;
+    max-width: 100%;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .keys {
+    flex: 1 1 72%;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(5, 1fr);
+    gap: 10px;
+  }
+  button {
+    font: inherit;
+    font-size: 1.6rem;
+    color: var(--text);
+    background: var(--key);
+    border: 0;
+    border-radius: 18px;
+    cursor: pointer;
+    min-height: 56px;
+    transition: transform .06s, background .12s;
+  }
+  button:active { background: var(--key-active); transform: scale(.96); }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .fn { background: var(--fn); color: var(--muted); }
+  .op { background: var(--op); color: var(--op-text); font-size: 1.9rem; }
+  .eq { background: var(--accent); color: var(--accent-text); }
+  .eq:active { background: var(--accent); filter: brightness(.9); }
+  .zero { grid-column: span 2; }
+</style>
+</head>
+<body>
+<div class="calc">
+  <div class="screen">
+    <div class="expr" id="expr"></div>
+    <div class="value" id="value">0</div>
+  </div>
+  <div class="keys">
+    <button class="fn" data-a="clear" aria-label="Очистить">C</button>
+    <button class="fn" data-a="back" aria-label="Стереть">⌫</button>
+    <button class="fn" data-a="percent">%</button>
+    <button class="op" data-a="op" data-v="/" aria-label="Разделить">÷</button>
+
+    <button data-a="num" data-v="7">7</button>
+    <button data-a="num" data-v="8">8</button>
+    <button data-a="num" data-v="9">9</button>
+    <button class="op" data-a="op" data-v="*" aria-label="Умножить">×</button>
+
+    <button data-a="num" data-v="4">4</button>
+    <button data-a="num" data-v="5">5</button>
+    <button data-a="num" data-v="6">6</button>
+    <button class="op" data-a="op" data-v="-" aria-label="Вычесть">−</button>
+
+    <button data-a="num" data-v="1">1</button>
+    <button data-a="num" data-v="2">2</button>
+    <button data-a="num" data-v="3">3</button>
+    <button class="op" data-a="op" data-v="+" aria-label="Сложить">+</button>
+
+    <button class="zero" data-a="num" data-v="0">0</button>
+    <button data-a="dot">,</button>
+    <button class="eq" data-a="eq" aria-label="Равно">=</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  var cur = "0", prev = null, op = null, fresh = false, justEq = false;
+  var valueEl = document.getElementById("value");
+  var exprEl = document.getElementById("expr");
+  var sym = { "+": "+", "-": "−", "*": "×", "/": "÷" };
+
+  function fmt(s) {
+    if (s === "Ошибка") return s;
+    var neg = s[0] === "-", body = neg ? s.slice(1) : s;
+    var parts = body.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, "\u00A0");
+    return (neg ? "-" : "") + parts.join(",");
+  }
+  function fit() {
+    var size = 3.2;
+    valueEl.style.fontSize = size + "rem";
+    var max = valueEl.parentElement.clientWidth - 40;
+    while (valueEl.scrollWidth > max && size > 1.2) {
+      size -= 0.2;
+      valueEl.style.fontSize = size + "rem";
+    }
+  }
+  function render() {
+    valueEl.textContent = fmt(cur);
+    exprEl.textContent = (prev !== null && op) ? fmt(prev) + " " + sym[op] + (fresh ? "" : " " + fmt(cur)) : "";
+    fit();
+  }
+  function calc(a, b, o) {
+    a = parseFloat(a); b = parseFloat(b);
+    var r;
+    if (o === "+") r = a + b;
+    else if (o === "-") r = a - b;
+    else if (o === "*") r = a * b;
+    else { if (b === 0) return "Ошибка"; r = a / b; }
+    r = parseFloat(r.toPrecision(12));
+    return String(r);
+  }
+  function num(d) {
+    if (cur === "Ошибка") cur = "0";
+    if (fresh || justEq) { cur = "0"; fresh = false; if (justEq) { prev = null; op = null; } justEq = false; }
+    if (cur === "0") cur = d;
+    else if (cur.replace(/[-.]/g, "").length < 15) cur += d;
+  }
+  function dot() {
+    if (cur === "Ошибка") cur = "0";
+    if (fresh || justEq) { cur = "0"; fresh = false; if (justEq) { prev = null; op = null; } justEq = false; }
+    if (cur.indexOf(".") === -1) cur += ".";
+  }
+  function setOp(o) {
+    if (cur === "Ошибка") return;
+    if (op && prev !== null && !fresh) {
+      cur = calc(prev, cur, op);
+      if (cur === "Ошибка") { prev = null; op = null; return; }
+    }
+    prev = cur; op = o; fresh = true; justEq = false;
+  }
+  function eq() {
+    if (op === null || prev === null || cur === "Ошибка") return;
+    var res = calc(prev, cur, op);
+    exprEl.textContent = fmt(prev) + " " + sym[op] + " " + fmt(cur) + " =";
+    cur = res; prev = null; op = null; fresh = false; justEq = true;
+    valueEl.textContent = fmt(cur); fit();
+  }
+  function percent() {
+    if (cur === "Ошибка") return;
+    var v = parseFloat(cur);
+    if (prev !== null && op && (op === "+" || op === "-")) v = parseFloat(prev) * v / 100;
+    else v = v / 100;
+    cur = String(parseFloat(v.toPrecision(12)));
+    fresh = false;
+  }
+  function clear() { cur = "0"; prev = null; op = null; fresh = false; justEq = false; }
+  function back() {
+    if (fresh || justEq || cur === "Ошибка") return;
+    cur = cur.length > 1 && !(cur.length === 2 && cur[0] === "-") ? cur.slice(0, -1) : "0";
+  }
+
+  function act(a, v) {
+    if (a === "num") num(v);
+    else if (a === "dot") dot();
+    else if (a === "op") setOp(v);
+    else if (a === "eq") { eq(); if (navigator.vibrate) navigator.vibrate(8); return; }
+    else if (a === "percent") percent();
+    else if (a === "clear") clear();
+    else if (a === "back") back();
+    if (navigator.vibrate) navigator.vibrate(8);
+    render();
+  }
+
+  document.querySelector(".keys").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (b) act(b.dataset.a, b.dataset.v);
+  });
+
+  document.addEventListener("keydown", function (e) {
+    var k = e.key;
+    if (/^[0-9]$/.test(k)) act("num", k);
+    else if (k === "." || k === ",") act("dot");
+    else if ("+-*/".indexOf(k) > -1) act("op", k);
+    else if (k === "Enter" || k === "=") { e.preventDefault(); act("eq"); }
+    else if (k === "Backspace") act("back");
+    else if (k === "Escape") act("clear");
+    else if (k === "%") act("percent");
+  });
+
+  window.addEventListener("resize", fit);
+  render();
+})();
+</script>
+</body>
+</html>
